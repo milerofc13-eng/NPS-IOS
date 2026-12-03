@@ -1,0 +1,61 @@
+name: "iOS Unsigned IPA"
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    defaults:
+      run:
+        working-directory: NPSReact-main
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Extract project
+        working-directory: .
+        run: unzip -q ./*.zip
+
+      - name: Use Node.js 18
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+
+      - name: Install Node modules
+        run: npm ci
+
+      - name: Continuous Native Generation (iOS)
+        run: npx expo prebuild --platform ios --no-install
+
+      - name: Install Pods
+        run: cd ios && pod install
+
+      - name: Build (no code signing)
+        run: |
+          cd ios
+          WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
+          SCHEME="${WORKSPACE%.xcworkspace}"
+          xcodebuild \
+            -workspace "$WORKSPACE" \
+            -scheme "$SCHEME" \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            clean build
+
+      - name: Package unsigned IPA
+        run: |
+          cd ios/build/Build/Products/Release-iphoneos
+          rm -rf Payload && mkdir Payload
+          cp -R *.app Payload/
+          zip -qry "$GITHUB_WORKSPACE/NPSReact-unsigned.ipa" Payload
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NPSReact-unsigned-ipa
+          path: NPSReact-unsigned.ipa
