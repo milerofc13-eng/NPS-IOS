@@ -5,34 +5,53 @@ on:
 
 jobs:
   build-ios:
-    runs-on: macos-15
-    defaults:
-      run:
-        working-directory: NPSReact-main
+    # macOS 26 + Xcode 26 are required for the native Liquid Glass
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
 
+      # The project is delivered as a .zip in the repository root.
+      # It is extracted into ./app, whatever the name of the folder inside the zip.
       - name: Extract project
-        working-directory: .
-        run: unzip -q ./*.zip
+        run: |
+          ZIPS=$(ls ./*.zip 2>/dev/null | wc -l | tr -d ' ')
+          if [ "$ZIPS" != "1" ]; then
+            echo "Expected exactly one .zip in the repository root, found $ZIPS"
+            exit 1
+          fi
+          rm -rf _src app
+          mkdir _src
+          unzip -q ./*.zip -d _src
+          PKG=$(find _src -maxdepth 3 -name package.json -not -path "*/node_modules/*" | head -n 1)
+          if [ -z "$PKG" ]; then
+            echo "package.json not found inside the zip"
+            exit 1
+          fi
+          mv "$(dirname "$PKG")" app
 
-      - name: Use Node.js 18
+      - name: Use Node.js 20
         uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: 20
+
+      - name: Show Xcode version
+        run: xcodebuild -version
 
       - name: Install Node modules
+        working-directory: app
         run: npm ci
 
       - name: Continuous Native Generation (iOS)
+        working-directory: app
         run: npx expo prebuild --platform ios --no-install
 
       - name: Install Pods
-        run: cd ios && pod install
+        working-directory: app/ios
+        run: pod install
 
       - name: Build (no code signing)
+        working-directory: app/ios
         run: |
-          cd ios
           WORKSPACE=$(ls -d *.xcworkspace | head -n 1)
           SCHEME="${WORKSPACE%.xcworkspace}"
           xcodebuild \
@@ -49,13 +68,13 @@ jobs:
 
       - name: Package unsigned IPA
         run: |
-          cd ios/build/Build/Products/Release-iphoneos
+          cd app/ios/build/Build/Products/Release-iphoneos
           rm -rf Payload && mkdir Payload
           cp -R *.app Payload/
-          zip -qry "$GITHUB_WORKSPACE/NPSReact-unsigned.ipa" Payload
+          zip -qry "$GITHUB_WORKSPACE/NPS-IOS-unsigned.ipa" Payload
 
       - name: Upload Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: NPSReact-unsigned-ipa
-          path: NPSReact-unsigned.ipa
+          name: NPS-IOS-unsigned-ipa
+          path: NPS-IOS-unsigned.ipa
