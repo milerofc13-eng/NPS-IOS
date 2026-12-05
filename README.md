@@ -2,7 +2,7 @@
 
 A native iOS browser for [NoPayStation](https://nopaystation.com/), built with React Native (Expo).
 
-Repository: https://github.com/milerofc13-eng/NPS-IOS
+Official Repository: https://github.com/milerofc13-eng/NPS-IOS
 
 ## Features
 - Browse by platform (PSV, PSM, PSX, PS3, PSP) and filter by region
